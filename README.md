@@ -4,7 +4,8 @@
 
 ## Context
 
-This parser extracts file operations from AI coding assistant output. The AI outputs lines like:
+This parser extracts file operations from AI coding assistant output. When an AI assistant modifies code, it outputs lines like:
+
 ```
 → Read src/App.tsx
 ← Edit src/components/Button.tsx
@@ -13,27 +14,51 @@ This parser extracts file operations from AI coding assistant output. The AI out
 
 The parser identifies the operation type (`read_file`, `edit_file`, `create_file`) and extracts the file path.
 
-**The Problem:** It fails when filenames contain spaces, quotes, or special characters.
+## Why This Matters
+
+In real-world AI-assisted development:
+
+1. **Filenames often have spaces** - Modern projects use descriptive names like `my component.tsx` or `helper functions.ts`
+2. **Special characters are common** - Next.js uses `[id]` for dynamic routes, legacy folders use `(old)` notation
+3. **International teams** - Developers use Cyrillic, Chinese, emoji in filenames
+4. **Quoted paths are standard** - Shell commands and AI output quote paths with spaces
+
+**This bug causes:**
+- ❌ Files not being tracked correctly
+- ❌ AI edits failing silently
+- ❌ Incorrect file operation logs
+- ❌ Broken workflows for international teams
+
+**Real impact:** This parser processes thousands of AI operations daily. Every edge case failure means lost work.
 
 ## Your Task
 
 Fix the `parseFileOperation()` function in `src/parser.ts` to handle these edge cases:
 
-1. **Filenames with spaces** (quoted):
-   - `← Edit "src/my component.tsx"` → should extract `src/my component.tsx`
-   - `→ Read 'src/helper functions.ts'` → should extract `src/helper functions.ts`
+### 1. Filenames with spaces (quoted)
+```typescript
+'← Edit "src/my component.tsx"'     → extract: 'src/my component.tsx'
+'→ Read "src/helper functions.ts"'  → extract: 'src/helper functions.ts'
+```
 
-2. **Escaped quotes in filenames**:
-   - `← Edit "src/file\"with\"quotes.tsx"` → should extract `src/file"with"quotes.tsx`
-   - `← Edit 'src/user\'s profile.tsx'` → should extract `src/user's profile.tsx`
+### 2. Escaped quotes in filenames
+```typescript
+'← Edit "src/file\"with\"quotes.tsx"'  → extract: 'src/file"with"quotes.tsx'
+'← Edit \'src/user\'s profile.tsx\''   → extract: "src/user's profile.tsx"
+```
 
-3. **Mixed quotes**:
-   - `← Edit "src/'special'.tsx"` → should extract `src/'special'.tsx`
+### 3. Mixed quotes
+```typescript
+'← Edit "src/\'special\'.tsx"'  → extract: "src/'special'.tsx"
+```
 
-4. **Special characters** (parentheses, brackets, Unicode):
-   - `← Edit "src/utils (legacy)/helper.ts"` → should extract `src/utils (legacy)/helper.ts`
-   - `← Edit "src/[id]/page.tsx"` → should extract `src/[id]/page.tsx`
-   - `← Edit "src/файл.tsx"` → should extract `src/файл.tsx`
+### 4. Special characters (parentheses, brackets, Unicode)
+```typescript
+'← Edit "src/utils (legacy)/helper.ts"'  → extract: 'src/utils (legacy)/helper.ts'
+'← Edit "src/[id]/page.tsx"'             → extract: 'src/[id]/page.tsx'
+'← Edit "src/файл.tsx"'                  → extract: 'src/файл.tsx'
+'← Edit "src/🚀rocket.tsx"'              → extract: 'src/🚀rocket.tsx'
+```
 
 ## Definition of Done
 
@@ -62,27 +87,6 @@ The current regex patterns in `src/parser.ts`:
 - Legacy format: `/(?:Writing|Editing)\s+['"]?([^\s'"]+)['"]?/i`
 
 **Problem:** `[^\s'"]+` stops at the first space or quote, so quoted filenames are truncated.
-
-## Hints
-
-<details>
-<summary>Click to reveal hints (try solving first!)</summary>
-
-1. **Quoted strings:** Match opening quote, capture everything until matching closing quote
-2. **Escaped quotes:** Handle `\"` and `\'` inside quoted strings
-3. **Fallback:** If no quotes, match until end of line (like current behavior)
-4. **Regex groups:** Use capturing groups to extract just the filename (without quotes)
-5. **Test incrementally:** Fix one test group at a time
-
-Example regex pattern structure:
-```javascript
-// Match either:
-// - Quoted string: "..." or '...'
-// - Unquoted string: non-whitespace characters
-/(?:"([^"\\]*(?:\\.[^"\\]*)*)"|'([^'\\]*(?:\\.[^'\\]*)*)'|(\S+))/
-```
-
-</details>
 
 ## Constraints
 
