@@ -24,30 +24,56 @@ export interface FileOperation {
  * @param line - A single line of OpenCode output
  * @returns FileOperation object if the line contains a file operation, null otherwise
  */
+/**
+ * Extract a possibly-quoted filename from the remainder of a parsed line.
+ * Supports:
+ *  - Double-quoted paths with escaped quotes: "src/file\"name.ts"
+ *  - Single-quoted paths with escaped quotes: 'src/file\'s.ts'
+ *  - Unquoted paths (no spaces allowed, taken as a single token)
+ */
+function extractFilename(raw: string): string {
+  const s = raw.trim();
+
+  if (s.startsWith('"')) {
+    // Match content between double quotes, allowing escaped quotes inside
+    const m = s.match(/^"((?:[^"\\]|\\.)*)"$/);
+    if (m) return m[1].replace(/\\"/g, '"');
+  }
+
+  if (s.startsWith("'")) {
+    // Match content between single quotes, allowing escaped quotes inside
+    const m = s.match(/^'((?:[^'\\]|\\.)*)'$/);
+    if (m) return m[1].replace(/\\'/g, "'");
+  }
+
+  // Unquoted: return as-is (trimmed)
+  return s;
+}
+
 export function parseFileOperation(line: string): FileOperation | null {
   // OpenCode arrow format: "→ Read <path>" or "← Edit|Write|Create <path>"
   const arrowRead = line.match(/^[\u2192>]\s*Read\s+(.+)$/i);
   if (arrowRead) {
-    return { tool: 'read_file', file: arrowRead[1].trim() };
+    return { tool: 'read_file', file: extractFilename(arrowRead[1]) };
   }
 
   const arrowWrite = line.match(/^[\u2190<]\s*(?:Edit|Write|Create)\s+(.+)$/i);
   if (arrowWrite) {
-    const file = arrowWrite[1].trim();
+    const file = extractFilename(arrowWrite[1]);
     return { tool: line.toLowerCase().includes('create') ? 'create_file' : 'edit_file', file };
   }
 
-  // Legacy fallback patterns
+  // Legacy fallback patterns — capture everything after the keyword
   const legacyPatterns = [
-    /(?:Writing|Editing|Modifying)\s+['"]?([^\s'"]+)['"]?/i,
-    /(?:Creating|Adding)\s+['"]?([^\s'"]+)['"]?/i,
-    /(?:File|Updated|Created):\s*['"]?([^\s'"]+)['"]?/i,
+    /(?:Writing|Editing|Modifying)\s+(.+)$/i,
+    /(?:Creating|Adding)\s+(.+)$/i,
+    /(?:File|Updated|Created):\s*(.+)$/i,
   ];
 
   for (const pattern of legacyPatterns) {
     const match = line.match(pattern);
     if (match && match[1]) {
-      const file = match[1];
+      const file = extractFilename(match[1]);
       return { tool: line.toLowerCase().includes('creat') ? 'create_file' : 'edit_file', file };
     }
   }
